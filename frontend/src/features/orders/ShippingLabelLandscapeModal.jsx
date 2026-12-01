@@ -3,6 +3,7 @@ import { Printer, ChevronLeft, ChevronRight, X, ZoomIn, ZoomOut } from 'lucide-r
 import { convertNumberToIndianWords } from '../../utils/numberToWords.js';
 import { useBranch } from '../../context/BranchContext.jsx';
 import { getEffectiveCodAmount } from '../../utils/orderUtils.js';
+import { generateCode128Svg } from '../../utils/barcodeSvg.js';
 
 // Font scales for adjusting text size on shipping labels
 const FONT_SCALES = {
@@ -499,16 +500,36 @@ export function ShippingLabelLandscapeModal({
     ) || 0);
     const amountWords = convertNumberToIndianWords(payableAmount);
 
-    // 1. Top Carrier Line (Line 2) - Standard Speed Post header (no courier brand/name)
-    const carrierBannerText = isCOD
-      ? `SPEED POST : Rs ${payableAmount} | ${amountWords} RUPEES ONLY`
-      : 'SPEED POST : PREPAID';
+    const courierStr = (order.courierName || order.courierPartner || '').toLowerCase().trim();
+    const isTPC = courierStr.includes('professional') || courierStr.includes('tpc');
+    const isPostOrder = !isTPC && (!courierStr || courierStr.includes('post'));
+
+    // 1. Top Carrier Line (Line 2)
+    let carrierBannerText;
+    if (isTPC) {
+      carrierBannerText = isCOD
+        ? `THE PROFESSIONAL COURIER (TPC) : Rs ${payableAmount} | ${amountWords} RUPEES ONLY`
+        : 'THE PROFESSIONAL COURIER (TPC) : PREPAID';
+    } else if (isPostOrder) {
+      carrierBannerText = isCOD
+        ? `SPEED POST : Rs ${payableAmount} | ${amountWords} RUPEES ONLY`
+        : 'SPEED POST : PREPAID';
+    } else {
+      const courierLabel = (order.courierName || order.courierPartner || 'COURIER').toUpperCase();
+      carrierBannerText = isCOD
+        ? `${courierLabel} : Rs ${payableAmount} | ${amountWords} RUPEES ONLY`
+        : `${courierLabel} : PREPAID`;
+    }
     const speedPostText = carrierBannerText;
 
-    // Tracking / Article Number
+    // Tracking / Article / AWB Number
     const cleanOrderNum = order.orderNumber?.replace(/[^0-9]/g, '').slice(-9) || Date.now().toString().slice(-9);
-    const trackingTitle = 'ARTICLE NUMBER';
-    const tracking = order.trackingNumber || order.awbNumber || `EM${cleanOrderNum}IN`;
+    const trackingTitle = isPostOrder ? 'ARTICLE NUMBER' : 'AWB / TRACKING NO';
+    const awbTracking = (order.trackingNumber || order.awbNumber || order.shipment?.awbNumber || '').trim();
+    const tracking = isPostOrder ? (awbTracking || `EM${cleanOrderNum}IN`) : awbTracking;
+    const trackingBarcodeSvg = (!isPostOrder && awbTracking)
+      ? generateCode128Svg(awbTracking, { height: 22, barWidth: 1.3, quietZone: 6 })
+      : '';
     
     // Dynamic Branch Sender & Return / From Address
     const branch = (() => {
@@ -611,33 +632,35 @@ export function ShippingLabelLandscapeModal({
 
     const senderMobileText = `MOBILE : ${phonesList.length > 0 ? phonesList.join(' / ') : '8884747209 / 8884113629'}`;
 
-    // 4. Resolve Subheader (Line 3: Biller ID & Booking Post Office, without pincode):
-    let billerId = branch.billerId || '1000058077';
+    // 4. Resolve Subheader (Line 3: Biller ID & Booking Post Office ONLY for Post orders):
+    let billerId = '';
     let bookingLocation = '';
-    let carrierSubheaderText;
+    let carrierSubheaderText = '';
 
-    if (isKarnataka) {
-      billerId = knPickup.billerId || branch.karnatakaBillerId || '1000054429';
-      const knRawOffice = (knPickup.bookingOffice || 'BENGALURU BPC POST').toUpperCase();
-      // Remove any pincode from the booking location
-      bookingLocation = knRawOffice
-        .replace(/[-–—]?\s*\b\d{6}\b/g, '')
-        .replace(/[-–—\s]+$/, '')
-        .trim();
-      const poNumTag = knPoNumber ? ` · PO NO: ${knPoNumber}` : '';
-      carrierSubheaderText = `BILLER ID : ${billerId} (BOOKED AT ${bookingLocation}${poNumTag})`;
-    } else {
-      billerId = branch.billerId || '1000058077';
-      const rawBooking = (
-        pickup.bookingOffice ||
-        (senderCity ? `${senderCity} BPC POST` : 'HOSUR BPC POST')
-      ).toUpperCase();
-      // Remove any pincode from the booking location
-      bookingLocation = rawBooking
-        .replace(/[-–—]?\s*\b\d{6}\b/g, '')
-        .replace(/[-–—\s]+$/, '')
-        .trim();
-      carrierSubheaderText = `BILLER ID : ${billerId} (BOOKED AT ${bookingLocation})`;
+    if (isPostOrder) {
+      if (isKarnataka) {
+        billerId = knPickup.billerId || branch.karnatakaBillerId || '1000054429';
+        const knRawOffice = (knPickup.bookingOffice || 'BENGALURU BPC POST').toUpperCase();
+        // Remove any pincode from the booking location
+        bookingLocation = knRawOffice
+          .replace(/[-–—]?\s*\b\d{6}\b/g, '')
+          .replace(/[-–—\s]+$/, '')
+          .trim();
+        const poNumTag = knPoNumber ? ` · PO NO: ${knPoNumber}` : '';
+        carrierSubheaderText = `BILLER ID : ${billerId} (BOOKED AT ${bookingLocation}${poNumTag})`;
+      } else {
+        billerId = branch.billerId || '1000058077';
+        const rawBooking = (
+          pickup.bookingOffice ||
+          (senderCity ? `${senderCity} BPC POST` : 'HOSUR BPC POST')
+        ).toUpperCase();
+        // Remove any pincode from the booking location
+        bookingLocation = rawBooking
+          .replace(/[-–—]?\s*\b\d{6}\b/g, '')
+          .replace(/[-–—\s]+$/, '')
+          .trim();
+        carrierSubheaderText = `BILLER ID : ${billerId} (BOOKED AT ${bookingLocation})`;
+      }
     }
 
     const totalPieces = order.items?.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0) || 1;
@@ -689,6 +712,10 @@ export function ShippingLabelLandscapeModal({
       carrierBannerText,
       trackingTitle,
       tracking,
+      awbTracking,
+      trackingBarcodeSvg,
+      isTPC,
+      isPostOrder,
       carrierSubheaderText,
       fromAddressText,
       senderMobileText,
@@ -778,9 +805,13 @@ export function ShippingLabelLandscapeModal({
               ${d.speedPostText}
             </div>
 
-            <!-- 3. BILLER ID row -->
-            <div class="sub-row" style="font-size: ${adaptive.billerSubSize}; padding: ${adaptive.subRowPad};">
-              ${d.carrierSubheaderText}
+            <!-- 3. BILLER ID row (Post orders only) OR AWB + Barcode row (TPC / other couriers) -->
+            <div class="sub-row" style="font-size: ${adaptive.billerSubSize}; padding: ${adaptive.subRowPad}; ${!d.isPostOrder && d.awbTracking ? 'display: flex; align-items: center; justify-content: space-between; gap: 8px;' : ''}">
+              ${d.isPostOrder
+                ? d.carrierSubheaderText
+                : (d.awbTracking
+                    ? `<span>${d.trackingTitle} : <strong style="font-family: monospace; letter-spacing: 0.4px;">${d.awbTracking}</strong></span><span style="display: inline-flex; align-items: center;">${d.trackingBarcodeSvg}</span>`
+                    : '&nbsp;')}
             </div>
 
             <!-- 4. Language-aware Help Banner -->
@@ -1207,12 +1238,26 @@ export function ShippingLabelLandscapeModal({
           {d.speedPostText}
         </div>
 
-        {/* 3. BILLER ID row */}
+        {/* 3. BILLER ID row (Post orders only) OR AWB + Barcode row (TPC / other couriers) */}
         <div
-          className="border-b border-black font-bold uppercase leading-tight bg-white shrink-0 break-words"
+          className={`border-b border-black font-bold uppercase leading-tight bg-white shrink-0 break-words ${!d.isPostOrder && d.awbTracking ? 'flex items-center justify-between gap-2' : ''}`}
           style={{ fontSize: adaptive.billerSubSize, padding: adaptive.subRowPad }}
         >
-          {d.carrierSubheaderText}
+          {d.isPostOrder ? (
+            d.carrierSubheaderText
+          ) : d.awbTracking ? (
+            <>
+              <span>
+                {d.trackingTitle} : <strong className="font-mono tracking-wide">{d.awbTracking}</strong>
+              </span>
+              <span
+                className="inline-flex items-center shrink-0"
+                dangerouslySetInnerHTML={{ __html: d.trackingBarcodeSvg }}
+              />
+            </>
+          ) : (
+            <span>&nbsp;</span>
+          )}
         </div>
 
         {/* 4. Language-aware Help Banner */}

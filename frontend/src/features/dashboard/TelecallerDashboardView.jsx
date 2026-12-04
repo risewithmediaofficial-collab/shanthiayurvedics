@@ -1,12 +1,13 @@
 import React, { lazy, Suspense, useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { PhoneCall, Users, CalendarClock, ShoppingBag, ArrowLeft, Plus, UserCheck, RotateCcw } from 'lucide-react';
+import { PhoneCall, Users, CalendarClock, ShoppingBag, ArrowLeft, Plus, UserCheck, RotateCcw, IndianRupee } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useBranch } from '../../context/BranchContext.jsx';
 import apiClient from '../../api/apiClient.js';
 import { Spinner } from '../../components/common/Spinner.jsx';
 import { Button } from '../../components/common/Button.jsx';
+import { DateRangeFilter } from '../../components/common/DateRangeFilter.jsx';
 import { OrderCreateModal } from '../orders/OrderCreateModal.jsx';
 
 const LeadListPage = lazy(() => import('../leads/LeadListPage.jsx'));
@@ -30,6 +31,7 @@ export function TelecallerDashboardView({ previewCaller, onSwitchToManagerView, 
   const [activeTab, setActiveTab] = useState('leads');
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
   const [followUpInitialTab, setFollowUpInitialTab] = useState('TODAY');
+  const [dateRange, setDateRange] = useState({ startDate: '', endDate: '' });
 
   const isPreview = user?.role !== 'TELECALLER';
 
@@ -97,11 +99,15 @@ export function TelecallerDashboardView({ previewCaller, onSwitchToManagerView, 
   };
 
   const { data: summary, isLoading, isError, refetch } = useQuery({
-    queryKey: ['caller-workspace', selectedBranchId, callerId || 'all'],
+    queryKey: ['caller-workspace', selectedBranchId, callerId || 'all', dateRange.startDate, dateRange.endDate],
     queryFn: async ({ signal }) => {
-      const leadParams = callerId ? { assignedTo: callerId, limit: 1 } : { limit: 1 };
+      const dateParams = {};
+      if (dateRange.startDate) dateParams.startDate = dateRange.startDate;
+      if (dateRange.endDate) dateParams.endDate = dateRange.endDate;
+
+      const leadParams = { ...(callerId ? { assignedTo: callerId } : {}), ...dateParams, limit: 1 };
       const followupParams = callerId ? { telecallerId: callerId, limit: 1 } : { limit: 1 };
-      const orderParams = callerId ? { telecallerId: callerId, limit: 1 } : { limit: 1 };
+      const orderParams = { ...(callerId ? { telecallerId: callerId } : {}), ...dateParams, limit: 1 };
       const [leads, followups, orders, reorders] = await Promise.all([
         apiClient.get('/leads', { signal, params: leadParams }),
         apiClient.get('/followups', { signal, params: followupParams }),
@@ -113,6 +119,7 @@ export function TelecallerDashboardView({ previewCaller, onSwitchToManagerView, 
         today: followups.data.stats?.today || 0,
         overdue: followups.data.stats?.overdue || 0,
         orders: orders.data.pagination?.total || 0,
+        ordersAmount: orders.data.pagination?.totalRevenue || 0,
         reordersDue: reorders.data?.meta?.total || 0
       };
     }
@@ -222,6 +229,19 @@ export function TelecallerDashboardView({ previewCaller, onSwitchToManagerView, 
         </div>
       </header>
 
+      {/* Date Range Quick Filter Bar (All Time | Today | Yesterday | This Month | Date to Date) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-3.5 py-2.5 rounded-2xl border border-slate-200 shadow-2xs">
+        <span className="text-xs font-bold text-slate-600 uppercase tracking-wide">
+          Performance Period:
+        </span>
+        <DateRangeFilter
+          startDate={dateRange.startDate}
+          endDate={dateRange.endDate}
+          onChange={setDateRange}
+          label="Period"
+        />
+      </div>
+
       {/* Workspace Metric Cards */}
       {isError ? (
         <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
@@ -231,14 +251,15 @@ export function TelecallerDashboardView({ previewCaller, onSwitchToManagerView, 
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 xs:gap-2.5 sm:gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 xs:gap-2.5 sm:gap-3">
           {[
             ['Assigned leads', 'leads', Users],
             ["Today's follow-ups", 'today', CalendarClock],
             ['Overdue follow-ups', 'overdue', PhoneCall],
             ['Orders', 'orders', ShoppingBag],
+            ['Ordered amount', 'ordersAmount', IndianRupee],
             ['15-Day Reorders Due', 'reordersDue', RotateCcw]
-          ].map(([label, key, Icon], idx) => (
+          ].map(([label, key, Icon]) => (
             <div
               key={key}
               onClick={() => {
@@ -251,13 +272,13 @@ export function TelecallerDashboardView({ previewCaller, onSwitchToManagerView, 
                   setFollowUpInitialTab('OVERDUE');
                   setActiveTab('followups');
                 }
-                else if (key === 'orders') setActiveTab('orders');
+                else if (key === 'orders' || key === 'ordersAmount') setActiveTab('orders');
               }}
               className={`rounded-xl border bg-white p-2.5 sm:p-4 shadow-sm cursor-pointer transition-all hover:scale-101 min-w-0 ${
-                idx === 4 ? 'col-span-2 sm:col-span-1' : ''
-              } ${
                 key === 'reordersDue' && (summary?.reordersDue || 0) > 0
                   ? 'border-amber-300 bg-amber-50/40 ring-1 ring-amber-300'
+                  : key === 'ordersAmount'
+                  ? 'border-emerald-200 bg-emerald-50/30 hover:border-emerald-300'
                   : 'border-slate-200 hover:border-slate-300'
               }`}
             >
@@ -265,8 +286,14 @@ export function TelecallerDashboardView({ previewCaller, onSwitchToManagerView, 
                 <p className="text-[10.5px] sm:text-xs font-bold text-slate-600 uppercase tracking-wide truncate">{label}</p>
                 <Icon size={15} className={key === 'overdue' ? 'text-amber-600 shrink-0' : key === 'reordersDue' ? 'text-amber-700 shrink-0' : 'text-emerald-700 shrink-0'} />
               </div>
-              <p className={`mt-1.5 sm:mt-2 text-xl sm:text-3xl font-black tabular-nums ${key === 'reordersDue' ? 'text-amber-900' : 'text-slate-900'}`}>
-                {isLoading ? '…' : summary?.[key] ?? 0}
+              <p className={`mt-1.5 sm:mt-2 text-xl sm:text-2xl xl:text-3xl font-black tabular-nums truncate ${
+                key === 'reordersDue' ? 'text-amber-900' : key === 'ordersAmount' ? 'text-emerald-800' : 'text-slate-900'
+              }`}>
+                {isLoading
+                  ? '…'
+                  : key === 'ordersAmount'
+                  ? `₹${Number(summary?.ordersAmount || 0).toLocaleString('en-IN')}`
+                  : (summary?.[key] ?? 0)}
               </p>
             </div>
           ))}

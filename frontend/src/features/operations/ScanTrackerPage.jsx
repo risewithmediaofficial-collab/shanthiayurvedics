@@ -335,8 +335,22 @@ export function ScanTrackerPage() {
   // ─────────────────────────────────────────────────────────────
   const [exportSearchQuery, setExportSearchQuery] = useState('');
   const [exportPaymentFilter, setExportPaymentFilter] = useState('ALL');
+  const [exportFromDate, setExportFromDate] = useState('');
+  const [exportToDate, setExportToDate] = useState('');
   const [editBarcodeModal, setEditBarcodeModal] = useState(null);
   const [newBarcodeVal, setNewBarcodeVal] = useState('');
+
+  // Helper: Extract local YYYY-MM-DD of scan / entry date for date-range filtering
+  const getScannedDateYMD = (order) => {
+    const dispatchedHistory = Array.isArray(order?.statusHistory)
+      ? order.statusHistory.slice().reverse().find((h) => h.toStatus === 'DISPATCHED' || h.notes?.toLowerCase()?.includes('barcode') || h.notes?.toLowerCase()?.includes('scan'))
+      : null;
+    const rawDate = order?.scannedAt || order?.shippingDate || dispatchedHistory?.timestamp || order?.updatedAt || order?.createdAt;
+    if (!rawDate) return '';
+    const d = new Date(rawDate);
+    if (isNaN(d.getTime())) return '';
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
 
   const filteredExportOrders = scannedOrders.filter((order) => {
     const q = exportSearchQuery.trim().toLowerCase();
@@ -354,7 +368,17 @@ export function ScanTrackerPage() {
       (exportPaymentFilter === 'COD' && (order.paymentMethod === 'COD' || order.paymentMethod === 'CASH_ON_DELIVERY')) ||
       (exportPaymentFilter === 'PREPAID' && order.paymentMethod !== 'COD' && order.paymentMethod !== 'CASH_ON_DELIVERY');
 
-    return matchesSearch && matchesPayment;
+    let matchesDate = true;
+    if (exportFromDate || exportToDate) {
+      const scanYmd = getScannedDateYMD(order);
+      if (!scanYmd) matchesDate = false;
+      else {
+        if (exportFromDate && scanYmd < exportFromDate) matchesDate = false;
+        if (exportToDate && scanYmd > exportToDate) matchesDate = false;
+      }
+    }
+
+    return matchesSearch && matchesPayment && matchesDate;
   });
 
   // Official India Post Speed Post / COD Bulk Excel Upload File (.xlsx)
@@ -378,8 +402,9 @@ export function ScanTrackerPage() {
 
   // Official Speed Post / COD Dispatch Manifest matching custom template (Image 1)
   const exportToIndiaPostExcel = () => {
-    if (scannedOrders.length === 0) {
-      alert('No scanned orders available to export.');
+    const exportList = filteredExportOrders;
+    if (exportList.length === 0) {
+      alert('No scanned orders available to export for the selected filters.');
       return;
     }
 
@@ -401,7 +426,7 @@ export function ScanTrackerPage() {
 
     const aoaData = [headers];
 
-    scannedOrders.forEach((order, idx) => {
+    exportList.forEach((order, idx) => {
       const patient = order.patientDetails || {};
       const addr = order.deliveryAddress || {};
       const isCod = order.paymentMethod === 'COD' || order.paymentMethod === 'CASH_ON_DELIVERY';
@@ -542,8 +567,9 @@ export function ScanTrackerPage() {
   };
 
   const exportToCsv = () => {
-    if (scannedOrders.length === 0) {
-      alert('No scanned orders available to export.');
+    const exportList = filteredExportOrders;
+    if (exportList.length === 0) {
+      alert('No scanned orders available to export for the selected filters.');
       return;
     }
 
@@ -563,7 +589,7 @@ export function ScanTrackerPage() {
       'COURIER BY'
     ];
 
-    const csvRows = scannedOrders.map((order, idx) => {
+    const csvRows = exportList.map((order, idx) => {
       const patient = order.patientDetails || {};
       const addr = order.deliveryAddress || {};
       const isCod = order.paymentMethod === 'COD' || order.paymentMethod === 'CASH_ON_DELIVERY';
@@ -630,13 +656,13 @@ export function ScanTrackerPage() {
   };
 
   const copyAllTrackingIds = () => {
-    const ids = scannedOrders.map((o) => o.trackingNumber).filter(Boolean).join('\n');
+    const ids = filteredExportOrders.map((o) => o.trackingNumber).filter(Boolean).join('\n');
     if (!ids) {
       alert('No tracking numbers available to copy.');
       return;
     }
     navigator.clipboard.writeText(ids);
-    showToast(`✓ Copied ${scannedOrders.length} Tracking IDs to clipboard!`);
+    showToast(`✓ Copied ${filteredExportOrders.length} Tracking IDs to clipboard!`);
   };
 
   const bulkDispatchMutation = useMutation({
@@ -1415,10 +1441,10 @@ export function ScanTrackerPage() {
 
                   <button
                     type="button"
-                    disabled={scannedOrders.length === 0 || bulkDispatchMutation.isPending}
+                    disabled={filteredExportOrders.length === 0 || bulkDispatchMutation.isPending}
                     onClick={() => {
-                      if (window.confirm(`Mark all ${scannedOrders.length} scanned orders as DISPATCHED in database?`)) {
-                        bulkDispatchMutation.mutate(scannedOrders.map((o) => o._id));
+                      if (window.confirm(`Mark all ${filteredExportOrders.length} filtered scanned orders as DISPATCHED in database?`)) {
+                        bulkDispatchMutation.mutate(filteredExportOrders.map((o) => o._id));
                       }
                     }}
                     className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1b254b] hover:bg-slate-900 text-white font-bold text-xs shadow-sm transition-all cursor-pointer disabled:opacity-50"
@@ -1434,14 +1460,14 @@ export function ScanTrackerPage() {
                 <div className="p-4 rounded-xl bg-indigo-50/60 border border-indigo-200">
                   <div className="text-[10px] uppercase font-bold text-indigo-700">Total Scanned</div>
                   <div className="text-2xl font-black font-mono text-indigo-950 mt-0.5">
-                    {scannedOrders.length}
+                    {filteredExportOrders.length}
                   </div>
                 </div>
 
                 <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200">
                   <div className="text-[10px] uppercase font-bold text-emerald-700">Total COD Amount</div>
                   <div className="text-2xl font-black font-mono text-emerald-950 mt-0.5">
-                    ₹{scannedOrders
+                    ₹{filteredExportOrders
                       .filter((o) => o.paymentMethod === 'COD' || o.paymentMethod === 'CASH_ON_DELIVERY')
                       .reduce((sum, o) => sum + getEffectiveCodAmount(o), 0)
                       .toLocaleString()}
@@ -1451,7 +1477,7 @@ export function ScanTrackerPage() {
                 <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-200">
                   <div className="text-[10px] uppercase font-bold text-blue-700">Prepaid Value</div>
                   <div className="text-2xl font-black font-mono text-blue-950 mt-0.5">
-                    ₹{scannedOrders
+                    ₹{filteredExportOrders
                       .filter((o) => o.paymentMethod !== 'COD' && o.paymentMethod !== 'CASH_ON_DELIVERY')
                       .reduce((sum, o) => sum + (o.grandTotal || 0), 0)
                       .toLocaleString()}
@@ -1461,15 +1487,15 @@ export function ScanTrackerPage() {
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
                   <div className="text-[10px] uppercase font-bold text-slate-500">Est. Total Weight</div>
                   <div className="text-2xl font-black font-mono text-slate-900 mt-0.5">
-                    {(scannedOrders.length * 0.45).toFixed(1)} kg
+                    {(filteredExportOrders.length * 0.45).toFixed(1)} kg
                   </div>
                 </div>
               </div>
             </div>
 
             {/* Filter & Search Bar */}
-            <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="relative w-full sm:w-80">
+            <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="relative w-full lg:w-72">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
                 <input
                   type="text"
@@ -1480,17 +1506,50 @@ export function ScanTrackerPage() {
                 />
               </div>
 
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <span className="text-xs text-slate-500 font-semibold">Payment:</span>
-                <select
-                  value={exportPaymentFilter}
-                  onChange={(e) => setExportPaymentFilter(e.target.value)}
-                  className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none"
-                >
-                  <option value="ALL">All Payment Types</option>
-                  <option value="COD">COD Only</option>
-                  <option value="PREPAID">Prepaid Only</option>
-                </select>
+              <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs text-slate-500 font-semibold">From:</span>
+                  <input
+                    type="date"
+                    value={exportFromDate}
+                    onChange={(e) => setExportFromDate(e.target.value)}
+                    className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:bg-white"
+                  />
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs text-slate-500 font-semibold">To:</span>
+                  <input
+                    type="date"
+                    value={exportToDate}
+                    onChange={(e) => setExportToDate(e.target.value)}
+                    className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:bg-white"
+                  />
+                </div>
+                {(exportFromDate || exportToDate) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExportFromDate('');
+                      setExportToDate('');
+                    }}
+                    className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-semibold cursor-pointer"
+                  >
+                    Clear Dates
+                  </button>
+                )}
+
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs text-slate-500 font-semibold">Payment:</span>
+                  <select
+                    value={exportPaymentFilter}
+                    onChange={(e) => setExportPaymentFilter(e.target.value)}
+                    className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none"
+                  >
+                    <option value="ALL">All Payment Types</option>
+                    <option value="COD">COD Only</option>
+                    <option value="PREPAID">Prepaid Only</option>
+                  </select>
+                </div>
               </div>
             </div>
 

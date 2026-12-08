@@ -3,6 +3,7 @@ import { Order } from '../models/Order.js';
 import { Lead } from '../models/Lead.js';
 import { FollowUp } from '../models/FollowUp.js';
 import { Inventory } from '../models/Inventory.js';
+import { Product } from '../models/Product.js';
 import { CallHistory } from '../models/CallHistory.js';
 import { Branch } from '../models/Branch.js';
 import { User } from '../models/User.js';
@@ -460,8 +461,12 @@ export class DashboardService {
       ? { branchId: new mongoose.Types.ObjectId(resolvedBranchId) }
       : {};
 
-    // 1. Inventory counts & valuation
-    const inventoryDocs = await Inventory.find(branchFilter)
+    // 1. Inventory counts & valuation (only active products)
+    const activeProductIds = await Product.find({ isActive: { $ne: false } }).distinct('_id');
+    const inventoryDocs = await Inventory.find({
+      ...branchFilter,
+      productId: { $in: activeProductIds }
+    })
       .populate('productId', 'name sku price lowStockThreshold category isActive')
       .populate('batchId', 'batchNumber expiryDate mfgDate')
       .populate('branchId', 'name code')

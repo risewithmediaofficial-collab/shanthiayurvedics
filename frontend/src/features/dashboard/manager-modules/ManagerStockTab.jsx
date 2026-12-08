@@ -65,7 +65,7 @@ export function ManagerStockTab() {
     queryKey: ['manager-stock-matrix', selectedBranchId],
     queryFn: async () => {
       try {
-        const res = await apiClient.get('/products', { params: { limit: 100 } });
+        const res = await apiClient.get('/products', { params: { export: true } });
         const _rd = res.data?.data; return Array.isArray(_rd) ? _rd : [];
       } catch (e) {
         return [];
@@ -100,7 +100,9 @@ export function ManagerStockTab() {
       queryClient.invalidateQueries({ queryKey: ['manager-stock-matrix'] });
       queryClient.invalidateQueries({ queryKey: ['sidebar-metrics'] });
       queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['productsAll'] });
       queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      queryClient.invalidateQueries({ queryKey: ['distributor-stock-dashboard'] });
       setIsAdjustModalOpen(false);
       setActionSuccessMsg('Stock quantity updated successfully!');
       setTimeout(() => setActionSuccessMsg(''), 4000);
@@ -338,7 +340,7 @@ export function ManagerStockTab() {
         if (valA > valB) return sortOrder === 'asc' ? 1 : -1;
         return 0;
       });
-  }, [productsData, filterStatus, categoryFilter, search, sortBy, sortOrder]);
+  }, [productsData, filterStatus, categoryFilter, dateRange, search, sortBy, sortOrder]);
 
   const filteredProducts = sortedAndFilteredProducts;
 

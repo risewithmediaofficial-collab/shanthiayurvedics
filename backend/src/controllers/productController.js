@@ -61,7 +61,9 @@ export const getProducts = asyncHandler(async (req, res) => {
     ProductBatch.find({ productId: { $in: productIds }, isActive: true }).lean(),
     Inventory.find({
       productId: { $in: productIds },
-      ...(!req.branchScope?.isGlobal && req.branchScope?.branchId ? { branchId: req.branchScope.branchId } : {})
+      ...(req.branchScope?.unassigned
+        ? { _id: null }
+        : (!req.branchScope?.isGlobal && req.branchScope?.branchId ? { branchId: req.branchScope.branchId } : {}))
     }).lean()
   ]);
 

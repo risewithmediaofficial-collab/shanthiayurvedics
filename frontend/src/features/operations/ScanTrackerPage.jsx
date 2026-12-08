@@ -340,6 +340,15 @@ export function ScanTrackerPage() {
   const [editBarcodeModal, setEditBarcodeModal] = useState(null);
   const [newBarcodeVal, setNewBarcodeVal] = useState('');
 
+  const getOrderPlacerName = (order) =>
+    order?.telecallerId?.name ||
+    order?.telecallerName ||
+    order?.bookedBy?.name ||
+    order?.bookedByName ||
+    order?.createdByName ||
+    order?.createdBy?.name ||
+    '';
+
   // Helper: Extract local YYYY-MM-DD of scan / entry date for date-range filtering
   const getScannedDateYMD = (order) => {
     const dispatchedHistory = Array.isArray(order?.statusHistory)
@@ -1198,9 +1207,17 @@ export function ScanTrackerPage() {
                         <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                           Customer & Order Details
                         </div>
-                        <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight leading-tight">
-                          {activeOrder.patientDetails?.patientName || activeOrder.customerId?.name || 'Customer'}
-                        </h2>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight leading-tight">
+                            {activeOrder.patientDetails?.patientName || activeOrder.customerId?.name || 'Customer'}
+                          </h2>
+                          {getOrderPlacerName(activeOrder) && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
+                              <span>👤</span>
+                              <span>{getOrderPlacerName(activeOrder)}</span>
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       {/* Phone Chip */}
@@ -1608,6 +1625,11 @@ export function ScanTrackerPage() {
                             <div className="font-mono text-slate-500 text-[11px]">
                               {order.patientDetails?.mobile || order.customerId?.phone}
                             </div>
+                            {getOrderPlacerName(order) && (
+                              <div className="mt-0.5 text-[10px] font-semibold text-emerald-700">
+                                👤 {getOrderPlacerName(order)}
+                              </div>
+                            )}
                           </td>
                           <td className="p-3">
                             <div className="text-slate-800 font-medium">

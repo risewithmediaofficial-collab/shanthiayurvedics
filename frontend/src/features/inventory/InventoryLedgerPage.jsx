@@ -181,7 +181,11 @@ export function InventoryLedgerPage() {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ['inventory'] });
       queryClient.invalidateQueries({ queryKey: ['inventoryMovements'] });
+      queryClient.invalidateQueries({ queryKey: ['products'] });
       queryClient.invalidateQueries({ queryKey: ['productsAll'] });
+      queryClient.invalidateQueries({ queryKey: ['manager-stock-matrix'] });
+      queryClient.invalidateQueries({ queryKey: ['distributor-stock-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['sidebar-metrics'] });
       queryClient.invalidateQueries({ queryKey: ['order-metrics-summary'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       setStockModalOpen(false);
@@ -205,7 +209,11 @@ export function InventoryLedgerPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['inventory'] });
       queryClient.invalidateQueries({ queryKey: ['inventoryMovements'] });
+      queryClient.invalidateQueries({ queryKey: ['products'] });
       queryClient.invalidateQueries({ queryKey: ['productsAll'] });
+      queryClient.invalidateQueries({ queryKey: ['manager-stock-matrix'] });
+      queryClient.invalidateQueries({ queryKey: ['distributor-stock-dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['sidebar-metrics'] });
       queryClient.invalidateQueries({ queryKey: ['order-metrics-summary'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       setDeleteStockModalOpen(false);

@@ -28,25 +28,7 @@ import { Badge } from '../../components/common/Badge.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useBranch } from '../../context/BranchContext.jsx';
 import { PrintableInvoiceModal } from './PrintableInvoiceModal.jsx';
-
-const INDIAN_STATES = [
-  { value: 'Tamil Nadu', label: 'Tamil Nadu' },
-  { value: 'Karnataka', label: 'Karnataka' },
-  { value: 'Kerala', label: 'Kerala' },
-  { value: 'Andhra Pradesh', label: 'Andhra Pradesh' },
-  { value: 'Telangana', label: 'Telangana' },
-  { value: 'Maharashtra', label: 'Maharashtra' },
-  { value: 'Delhi', label: 'Delhi' },
-  { value: 'Gujarat', label: 'Gujarat' },
-  { value: 'Rajasthan', label: 'Rajasthan' },
-  { value: 'Uttar Pradesh', label: 'Uttar Pradesh' },
-  { value: 'West Bengal', label: 'West Bengal' },
-  { value: 'Madhya Pradesh', label: 'Madhya Pradesh' },
-  { value: 'Odisha', label: 'Odisha' },
-  { value: 'Punjab', label: 'Punjab' },
-  { value: 'Haryana', label: 'Haryana' },
-  { value: 'Other', label: 'Other' }
-];
+import { INDIAN_STATES, normalizeIndianState, lookupPondicherryPincode } from '../../utils/indiaGeo.js';
 
 export function OrderCreateModal({
   isOpen,
@@ -278,10 +260,20 @@ export function OrderCreateModal({
     }
   }, [initialPatientData, isOpen]);
 
-  // Real-time Pincode Lookup via India Postal API
+  // Real-time Pincode Lookup via India Postal API (with Pondicherry local fallback)
   useEffect(() => {
     const cleanPin = pincode.trim();
     if (cleanPin.length === 6 && /^\d{6}$/.test(cleanPin)) {
+      const localPy = lookupPondicherryPincode(cleanPin);
+      if (localPy) {
+        setDistrict(localPy.district);
+        setState(localPy.state);
+        setTaluk(localPy.taluk);
+        setAvailablePostOffices([localPy.city]);
+        setIsCustomVillage(false);
+        setVillage((prev) => prev || localPy.city);
+      }
+
       setIsPincodeLoading(true);
       fetch(`https://api.postalpincode.in/pincode/${cleanPin}`)
         .then((res) => res.json())
@@ -291,19 +283,19 @@ export function OrderCreateModal({
             const poList = data[0].PostOffice;
             const names = poList.map((p) => p.Name).filter(Boolean);
             const first = poList[0];
-            setDistrict(first.District || '');
-            setState(first.State || 'Tamil Nadu');
-            setTaluk(first.Taluk || first.Block || '');
+            setDistrict(first.District || localPy?.district || '');
+            setState(normalizeIndianState(first.State || localPy?.state || 'Tamil Nadu'));
+            setTaluk(first.Taluk || first.Block || localPy?.taluk || '');
             setAvailablePostOffices(names);
             setIsCustomVillage(false);
             setVillage((prev) => (names.includes(prev) ? prev : names[0] || ''));
-          } else {
+          } else if (!localPy) {
             setAvailablePostOffices([]);
           }
         })
         .catch(() => {
           setIsPincodeLoading(false);
-          setAvailablePostOffices([]);
+          if (!localPy) setAvailablePostOffices([]);
         });
     } else {
       setAvailablePostOffices([]);

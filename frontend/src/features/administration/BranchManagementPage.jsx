@@ -994,6 +994,7 @@ export function BranchManagementPage() {
                 onChange={(e) => setFormData((prev) => ({ ...prev, pickupState: e.target.value }))}
                 options={[
                   { value: 'Tamil Nadu', label: 'Tamil Nadu' },
+                  { value: 'Pondicherry', label: 'Pondicherry (Puducherry)' },
                   { value: 'Karnataka', label: 'Karnataka' },
                   { value: 'Kerala', label: 'Kerala' },
                   { value: 'Andhra Pradesh', label: 'Andhra Pradesh' },
@@ -1212,6 +1213,7 @@ export function BranchManagementPage() {
                 onChange={(e) => setEditFormData((prev) => ({ ...prev, pickupState: e.target.value }))}
                 options={[
                   { value: 'Tamil Nadu', label: 'Tamil Nadu' },
+                  { value: 'Pondicherry', label: 'Pondicherry (Puducherry)' },
                   { value: 'Karnataka', label: 'Karnataka' },
                   { value: 'Kerala', label: 'Kerala' },
                   { value: 'Andhra Pradesh', label: 'Andhra Pradesh' },

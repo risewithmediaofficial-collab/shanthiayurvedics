@@ -2118,6 +2118,7 @@ export function OrderListPage({ hideHeader = false, callerId } = {}) {
                       className="w-full px-3 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs"
                     >
                       <option value="Tamil Nadu">Tamil Nadu</option>
+                      <option value="Pondicherry">Pondicherry (Puducherry)</option>
                       <option value="Karnataka">Karnataka</option>
                       <option value="Kerala">Kerala</option>
                       <option value="Andhra Pradesh">Andhra Pradesh</option>

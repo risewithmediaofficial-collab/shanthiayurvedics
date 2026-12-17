@@ -30,8 +30,10 @@ import { Badge } from '../../../components/common/Badge.jsx';
 import { Modal } from '../../../components/common/Modal.jsx';
 import { Spinner } from '../../../components/common/Spinner.jsx';
 import { PrintableInvoiceModal } from '../../orders/PrintableInvoiceModal.jsx';
+import { PONDICHERRY_PINCODES } from '../../../utils/indiaGeo.js';
 
 const PINCODE_MAP = {
+  ...PONDICHERRY_PINCODES,
   '635109': { city: 'Hosur', taluk: 'Hosur', district: 'Krishnagiri', state: 'Tamil Nadu' },
   '635126': { city: 'Hosur Industrial Area', taluk: 'Hosur', district: 'Krishnagiri', state: 'Tamil Nadu' },
   '635103': { city: 'Bagalur', taluk: 'Hosur', district: 'Krishnagiri', state: 'Tamil Nadu' },

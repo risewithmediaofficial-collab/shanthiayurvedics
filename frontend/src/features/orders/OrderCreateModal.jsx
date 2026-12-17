@@ -744,6 +744,16 @@ export function OrderCreateModal({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
+                <Select
+                  label="State"
+                  placeholder="Auto filled"
+                  value={state}
+                  onChange={(e) => setState(e.target.value)}
+                  options={INDIAN_STATES}
+                />
+              </div>
+
+              <div>
                 <Input
                   label="Pincode *"
                   required
@@ -821,16 +831,6 @@ export function OrderCreateModal({
                   placeholder="Auto filled"
                   value={district}
                   onChange={(e) => setDistrict(e.target.value)}
-                />
-              </div>
-
-              <div>
-                <Select
-                  label="State"
-                  placeholder="Auto filled"
-                  value={state}
-                  onChange={(e) => setState(e.target.value)}
-                  options={INDIAN_STATES}
                 />
               </div>
             </div>

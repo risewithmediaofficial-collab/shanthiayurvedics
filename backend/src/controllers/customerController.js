@@ -6,6 +6,8 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { NotFoundError } from '../utils/errors.js';
 import { ROLES } from '../constants/roles.js';
 import { emitToBranch } from '../sockets/index.js';
+import { recordScope } from '../utils/recordScope.js';
+import { escapeSearch } from '../utils/queryHelpers.js';
 
 export const getCustomers = asyncHandler(async (req, res) => {
   const page = parseInt(req.query.page, 10) || 1;
@@ -37,11 +39,12 @@ export const getCustomers = asyncHandler(async (req, res) => {
   }
 
   if (search) {
+    const safeSearch = escapeSearch(search);
     query.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { mobile: { $regex: search, $options: 'i' } },
-      { email: { $regex: search, $options: 'i' } },
-      { 'addresses.city': { $regex: search, $options: 'i' } }
+      { name: { $regex: safeSearch, $options: 'i' } },
+      { mobile: { $regex: safeSearch, $options: 'i' } },
+      { email: { $regex: safeSearch, $options: 'i' } },
+      { 'addresses.city': { $regex: safeSearch, $options: 'i' } }
     ];
   }
 
@@ -156,7 +159,8 @@ export const bulkDeleteCustomers = asyncHandler(async (req, res) => {
 });
 
 export const getCustomerByPhone = asyncHandler(async (req, res) => {
-  const timeline = await CustomerService.getCustomerByPhone(req.params.phone);
+  const scope = recordScope(req.user, req, 'assignedTelecallerId');
+  const timeline = await CustomerService.getCustomerByPhone(req.params.phone, scope);
   if (!timeline) {
     throw new NotFoundError('Customer with this mobile number');
   }

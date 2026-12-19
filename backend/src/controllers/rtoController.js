@@ -2,6 +2,7 @@ import { RTOService } from '../services/rtoService.js';
 import { RTORecord } from '../models/RTORecord.js';
 import { ApiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { escapeSearch } from '../utils/queryHelpers.js';
 
 export const getRTORecords = asyncHandler(async (req, res) => {
   const page = parseInt(req.query.page, 10) || 1;
@@ -31,9 +32,10 @@ export const getRTORecords = asyncHandler(async (req, res) => {
   }
 
   if (search) {
+    const safeSearch = escapeSearch(search);
     query.$or = [
-      { returnAwbNumber: { $regex: search, $options: 'i' } },
-      { reason: { $regex: search, $options: 'i' } }
+      { returnAwbNumber: { $regex: safeSearch, $options: 'i' } },
+      { reason: { $regex: safeSearch, $options: 'i' } }
     ];
   }
 

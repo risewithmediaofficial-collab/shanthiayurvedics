@@ -17,7 +17,8 @@ import {
   Search,
   ChevronDown,
   ChevronUp,
-  Printer
+  Printer,
+  ListChecks
 } from 'lucide-react';
 import apiClient from '../../api/apiClient.js';
 import { Modal } from '../../components/common/Modal.jsx';
@@ -94,6 +95,9 @@ export function OrderCreateModal({
     { productId: '', batchId: '', quantity: 1, unitPrice: 0, discountPercent: 0, weight: 0 }
   ]);
   const [offerPrice, setOfferPrice] = useState('');
+  const [isChecklistOpen, setIsChecklistOpen] = useState(false);
+  const [checklistSearch, setChecklistSearch] = useState('');
+  const [checklistSelection, setChecklistSelection] = useState({});
   const [discountPercent, setDiscountPercent] = useState(0);
 
   // 4. Logistics & Payment (Supports India Post, TPC, and Manual Entry e.g. ST Courier)
@@ -369,6 +373,62 @@ export function OrderCreateModal({
     } else {
       setProducts([{ productId: '', batchId: '', quantity: 1, unitPrice: 0, discountPercent: 0, weight: 0 }]);
     }
+  };
+
+  const toggleChecklistProduct = (prodId) => {
+    setChecklistSelection((prev) => {
+      const next = { ...prev };
+      if (next[prodId]) {
+        delete next[prodId];
+      } else {
+        next[prodId] = 1;
+      }
+      return next;
+    });
+  };
+
+  const setChecklistProductQty = (prodId, rawQty) => {
+    const parsed = parseInt(rawQty, 10);
+    const qty = Number.isNaN(parsed) ? 1 : Math.max(1, parsed);
+    setChecklistSelection((prev) => ({
+      ...prev,
+      [prodId]: qty
+    }));
+  };
+
+  const addChecklistProducts = () => {
+    const selectedIds = Object.keys(checklistSelection);
+    if (selectedIds.length === 0) return;
+
+    const existingValid = products.filter((item) => Boolean(item.productId));
+    const nextProducts = [...existingValid];
+
+    selectedIds.forEach((prodId) => {
+      const prod = productsData?.find((p) => p._id === prodId);
+      if (!prod) return;
+      const qtyToAdd = Math.max(1, Number(checklistSelection[prodId]) || 1);
+      const existingIdx = nextProducts.findIndex((item) => item.productId === prodId);
+      if (existingIdx >= 0) {
+        nextProducts[existingIdx] = {
+          ...nextProducts[existingIdx],
+          quantity: (Number(nextProducts[existingIdx].quantity) || 1) + qtyToAdd
+        };
+      } else {
+        nextProducts.push({
+          productId: prod._id,
+          batchId: prod?.batches?.[0]?._id || '',
+          quantity: qtyToAdd,
+          unitPrice: prod?.price || 0,
+          discountPercent: 0,
+          weight: Number(prod?.weight) || 0
+        });
+      }
+    });
+
+    setProducts(nextProducts.length > 0 ? nextProducts : [{ productId: '', batchId: '', quantity: 1, unitPrice: 0, discountPercent: 0, weight: 0 }]);
+    setChecklistSelection({});
+    setChecklistSearch('');
+    setIsChecklistOpen(false);
   };
 
   // Calculations: Subtotal, Total Weight, Item Discounts, Shipping, and COD
@@ -877,15 +937,121 @@ export function OrderCreateModal({
                 </span>
               )}
             </div>
-            <button
-              type="button"
-              onClick={addProductRow}
-              className="text-xs text-ayur-700 hover:text-ayur-800 font-bold flex items-center gap-1 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Product</span>
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setIsChecklistOpen((prev) => !prev)}
+                className="text-xs px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <ListChecks className="w-3.5 h-3.5" />
+                <span>{isChecklistOpen ? 'Close Checklist' : 'Select Checklist'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={addProductRow}
+                className="text-xs text-ayur-700 hover:text-ayur-800 font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Product</span>
+              </button>
+            </div>
           </div>
+
+          {isChecklistOpen && (
+            <div className="p-3 bg-emerald-50/50 border border-emerald-200 rounded-xl space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="relative flex-1 min-w-[200px]">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={checklistSearch}
+                    onChange={(e) => setChecklistSearch(e.target.value)}
+                    placeholder="Search products to check & add..."
+                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-white rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  {Object.keys(checklistSelection).length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setChecklistSelection({})}
+                      className="text-[11px] font-semibold text-slate-500 hover:text-slate-700 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={addChecklistProducts}
+                    disabled={Object.keys(checklistSelection).length === 0}
+                  >
+                    Add Selected ({Object.keys(checklistSelection).length})
+                  </Button>
+                </div>
+              </div>
+
+              <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 bg-white rounded-lg border border-slate-200">
+                {(productsData || [])
+                  .filter((p) => {
+                    const q = checklistSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      p.name?.toLowerCase().includes(q) ||
+                      p.sku?.toLowerCase().includes(q) ||
+                      p.category?.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((p) => {
+                    const isChecked = Boolean(checklistSelection[p._id]);
+                    const alreadyInOrder = products.some((item) => item.productId === p._id);
+                    return (
+                      <div
+                        key={p._id}
+                        className={`px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors ${
+                          isChecked ? 'bg-emerald-50/70' : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleChecklistProduct(p._id)}
+                            className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer shrink-0"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="font-semibold text-slate-900 truncate flex items-center gap-1.5">
+                              <span className="truncate">{p.name}</span>
+                              {alreadyInOrder && (
+                                <span className="px-1.5 py-0.5 text-[10px] rounded bg-slate-100 text-slate-600 font-medium shrink-0">
+                                  In Order
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-slate-500 font-mono">
+                              ₹{p.price}{p.weight ? ` • ${p.weight}g` : ''}
+                            </div>
+                          </div>
+                        </label>
+                        {isChecked && (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="text-[10px] font-semibold text-slate-500">Qty</span>
+                            <input
+                              type="number"
+                              min="1"
+                              value={checklistSelection[p._id]}
+                              onChange={(e) => setChecklistProductQty(p._id, e.target.value)}
+                              onFocus={(e) => e.target.select()}
+                              className="w-14 px-1.5 py-1 text-xs rounded border border-emerald-300 bg-white text-center font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
 
           <div className="space-y-3">
             {products.map((item, idx) => {

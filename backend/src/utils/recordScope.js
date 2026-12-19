@@ -7,6 +7,10 @@ const idOf = (value) => (value?._id || value)?.toString();
 // Use the same scope for list, detail, export and mutation paths, including bulk jobs.
 export const recordScope = (user, req, ownershipField) => {
   const scope = {};
+  if (user?.role !== ROLES.OWNER && req?.branchScope?.unassigned) {
+    scope.branchId = '000000000000000000000000';
+    return scope;
+  }
   let rawBranchId = req?.branchScope?.branchId;
   if (!rawBranchId || rawBranchId === 'MAIN') {
     rawBranchId = user?.branchId || user?.branches?.[0];

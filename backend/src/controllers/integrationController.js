@@ -1,14 +1,16 @@
+import crypto from 'node:crypto';
 import { ShippingPartner } from '../models/ShippingPartner.js';
 import { Lead } from '../models/Lead.js';
 import { Branch } from '../models/Branch.js';
 import { ApiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { logger } from '../config/logger.js';
+import { env } from '../config/env.js';
 import { LEAD_SOURCES, LEAD_STATUS } from '../constants/leadStates.js';
 import { emitToBranch } from '../sockets/index.js';
 
 export const getIntegrations = asyncHandler(async (req, res) => {
-  const partners = await ShippingPartner.find().lean();
+  const partners = await ShippingPartner.find().select('-apiKeyEncrypted').lean();
   return ApiResponse.success(
     res,
     {
@@ -24,7 +26,25 @@ export const getIntegrations = asyncHandler(async (req, res) => {
 export const handleMetaWebhook = asyncHandler(async (req, res) => {
   // Verification challenge from Meta
   if (req.query['hub.mode'] === 'subscribe' && req.query['hub.challenge']) {
-    return res.send(req.query['hub.challenge']);
+    const verifyToken = process.env.META_WEBHOOK_VERIFY_TOKEN;
+    if (!verifyToken || req.query['hub.verify_token'] !== verifyToken) {
+      return res.status(403).type('text/plain').send('Forbidden');
+    }
+    return res.type('text/plain').send(String(req.query['hub.challenge']));
+  }
+
+  const appSecret = process.env.META_APP_SECRET;
+  if (env.NODE_ENV === 'production' || appSecret) {
+    const signature = req.headers['x-hub-signature-256'];
+    if (!appSecret || typeof signature !== 'string' || !signature.startsWith('sha256=')) {
+      return res.status(401).json({ success: false, message: 'Missing or invalid webhook signature' });
+    }
+    const expected = 'sha256=' + crypto.createHmac('sha256', appSecret).update(JSON.stringify(req.body || {})).digest('hex');
+    const sigBuf = Buffer.from(signature);
+    const expBuf = Buffer.from(expected);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return res.status(401).json({ success: false, message: 'Invalid webhook signature' });
+    }
   }
 
   const payload = req.body;

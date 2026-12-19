@@ -86,12 +86,13 @@ export function OrderDetailPage() {
     paymentMethod: 'COD', paymentStatus: 'PENDING', notes: ''
   });
 
-  const { data: orderData, isLoading } = useQuery({
+  const { data: orderData, isLoading, isError } = useQuery({
     queryKey: ['order', id],
     queryFn: async () => {
       const res = await apiClient.get(`/orders/${id}`);
       return res.data?.data;
-    }
+    },
+    retry: false
   });
 
   const transitionMutation = useMutation({
@@ -129,8 +130,15 @@ export function OrderDetailPage() {
     return <Spinner size="lg" text="Loading order details..." className="py-24" />;
   }
 
-  if (!orderData) {
-    return <div className="p-8 text-center text-slate-500">Order not found.</div>;
+  if (isError || !orderData) {
+    return (
+      <div className="p-8 text-center space-y-3">
+        <p className="text-slate-600 font-medium">Order not found or may have been deleted.</p>
+        <Button variant="outline" onClick={() => navigate('/orders')}>
+          Back to Orders
+        </Button>
+      </div>
+    );
   }
 
   const order = orderData;

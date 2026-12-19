@@ -6,6 +6,7 @@ import { NotFoundError, ConflictError, ForbiddenError } from '../utils/errors.js
 import { AuditService } from '../services/auditService.js';
 import { AuthService } from '../services/authService.js';
 import { ROLES } from '../constants/roles.js';
+import { escapeSearch } from '../utils/queryHelpers.js';
 
 const assertUserBranchAccess = (targetUser, reqUser, req) => {
   if (reqUser?.role === ROLES.OWNER) return;
@@ -48,11 +49,12 @@ export const getUsers = asyncHandler(async (req, res) => {
   }
 
   if (search) {
+    const safeSearch = escapeSearch(search);
     conditions.push({
       $or: [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { phone: { $regex: search, $options: 'i' } }
+        { name: { $regex: safeSearch, $options: 'i' } },
+        { email: { $regex: safeSearch, $options: 'i' } },
+        { phone: { $regex: safeSearch, $options: 'i' } }
       ]
     });
   }

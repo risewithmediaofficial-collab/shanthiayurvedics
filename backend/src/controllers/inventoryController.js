@@ -9,6 +9,9 @@ import { ApiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { NotFoundError } from '../utils/errors.js';
 import { AuditService } from '../services/auditService.js';
+import { assertRecordAccess } from '../utils/recordScope.js';
+import { escapeSearch } from '../utils/queryHelpers.js';
+import { ROLES } from '../constants/roles.js';
 
 export const getInventory = asyncHandler(async (req, res) => {
   const page = parseInt(req.query.page, 10) || 1;
@@ -111,12 +114,13 @@ export const getInventory = asyncHandler(async (req, res) => {
 
   // Filter products by active status and optional search term
   if (search) {
+    const safeSearch = escapeSearch(search);
     const matchingProductIds = await Product.find({
       isActive: { $ne: false },
       $or: [
-        { name: { $regex: search, $options: 'i' } },
-        { sku: { $regex: search, $options: 'i' } },
-        { category: { $regex: search, $options: 'i' } }
+        { name: { $regex: safeSearch, $options: 'i' } },
+        { sku: { $regex: safeSearch, $options: 'i' } },
+        { category: { $regex: safeSearch, $options: 'i' } }
       ]
     }).distinct('_id');
     query.productId = { $in: matchingProductIds };
@@ -355,16 +359,19 @@ export const toggleStockStatus = asyncHandler(async (req, res) => {
 
   const inv = await Inventory.findById(id).populate('productId');
   if (!inv) {
-    // If id might be a productId directly
-    const product = await Product.findById(id);
-    if (product) {
-      product.isActive = isActive !== undefined ? Boolean(isActive) : !product.isActive;
-      await product.save();
-      await Inventory.updateMany({ productId: product._id }, { $set: { isActive: product.isActive, isOutOfStockNote: !product.isActive } });
-      return ApiResponse.success(res, product, `Product stock marked as ${product.isActive ? 'Active' : 'Inactive'}`);
+    if (req.user?.role === ROLES.OWNER) {
+      // If id might be a productId directly (Owner only)
+      const product = await Product.findById(id);
+      if (product) {
+        product.isActive = isActive !== undefined ? Boolean(isActive) : !product.isActive;
+        await product.save();
+        await Inventory.updateMany({ productId: product._id }, { $set: { isActive: product.isActive, isOutOfStockNote: !product.isActive } });
+        return ApiResponse.success(res, product, `Product stock marked as ${product.isActive ? 'Active' : 'Inactive'}`);
+      }
     }
     throw new NotFoundError('Inventory or Product record');
   }
+  assertRecordAccess(inv, req.user, req, null, 'Inventory');
 
   if (isActive !== undefined) {
     inv.isActive = Boolean(isActive);
@@ -405,6 +412,7 @@ export const deleteInventory = asyncHandler(async (req, res) => {
   if (mongoose.isValidObjectId(id)) {
     const inv = await Inventory.findById(id).populate('productId');
     if (inv) {
+      assertRecordAccess(inv, req.user, req, null, 'Inventory');
       await Inventory.findByIdAndDelete(id);
 
       await AuditService.log({
@@ -419,11 +427,13 @@ export const deleteInventory = asyncHandler(async (req, res) => {
       return ApiResponse.success(res, null, 'Stock entry removed successfully');
     }
 
-    // If it's a productId, delete all inventory for this product
-    const invByProd = await Inventory.find({ productId: id });
-    if (invByProd.length > 0) {
-      await Inventory.deleteMany({ productId: id });
-      return ApiResponse.success(res, null, 'Stock entries removed successfully');
+    // If it's a productId, delete all inventory for this product (Owner only)
+    if (req.user?.role === ROLES.OWNER) {
+      const invByProd = await Inventory.find({ productId: id });
+      if (invByProd.length > 0) {
+        await Inventory.deleteMany({ productId: id });
+        return ApiResponse.success(res, null, 'Stock entries removed successfully');
+      }
     }
   }
 

@@ -239,17 +239,17 @@ export class ShippingService {
    */
   static async getTrackingTimeline(awbNumber) {
     const shipment = await Shipment.findOne({ awbNumber })
-      .populate('branchId', 'name code address city state pincode phone')
+      .populate('branchId', 'name code city state')
       .populate({
         path: 'orderId',
-        select: 'orderNumber grandTotal status paymentStatus paymentMethod deliveryAddress patientDetails customerId createdAt',
-        populate: { path: 'customerId', select: 'name mobile email' }
+        select: 'orderNumber status createdAt'
       })
       .lean();
 
     if (!shipment) throw new NotFoundError('Shipment AWB');
 
     const events = await TrackingEvent.find({ shipmentId: shipment._id })
+      .select('status location activity timestamp')
       .sort({ timestamp: -1 })
       .lean();
 

@@ -2,6 +2,7 @@ import { AuditService } from '../services/auditService.js';
 import { LoginHistory } from '../models/LoginHistory.js';
 import { ApiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { escapeSearch } from '../utils/queryHelpers.js';
 
 export const getAuditLogs = asyncHandler(async (req, res) => {
   const page = parseInt(req.query.page, 10) || 1;
@@ -35,7 +36,7 @@ export const getLoginHistory = asyncHandler(async (req, res) => {
 
   const filter = {};
   if (status) filter.status = status;
-  if (email) filter.email = { $regex: email, $options: 'i' };
+  if (email) filter.email = { $regex: escapeSearch(email), $options: 'i' };
 
   const skip = (page - 1) * limit;
   const [total, histories] = await Promise.all([

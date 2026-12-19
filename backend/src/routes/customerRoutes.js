@@ -33,6 +33,7 @@ router.get('/by-phone/:phone', requirePermission(PERMISSIONS.CUSTOMERS_VIEW), ge
 router.post('/check-reorders', requirePermission(PERMISSIONS.CUSTOMERS_VIEW), triggerReorderCheck);
 
 router.get('/', requirePermission(PERMISSIONS.CUSTOMERS_VIEW), getCustomers);
+router.param('id', scopeRecord(Customer, 'assignedTelecallerId'));
 // Allow all roles (Owner, Manager, Telecaller, Distributor) with CUSTOMERS_VIEW to view customer profiles and order histories
 router.get('/:id', requirePermission(PERMISSIONS.CUSTOMERS_VIEW), getCustomerById);
 

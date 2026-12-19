@@ -9,6 +9,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { NotFoundError, ConflictError } from '../utils/errors.js';
 import { AuditService } from '../services/auditService.js';
 import { emitToAll } from '../sockets/index.js';
+import { escapeSearch } from '../utils/queryHelpers.js';
 
 export const getProducts = asyncHandler(async (req, res) => {
   const page = parseInt(req.query.page, 10) || 1;
@@ -35,9 +36,10 @@ export const getProducts = asyncHandler(async (req, res) => {
   }
 
   if (search) {
+    const safeSearch = escapeSearch(search);
     query.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { sku: { $regex: search, $options: 'i' } }
+      { name: { $regex: safeSearch, $options: 'i' } },
+      { sku: { $regex: safeSearch, $options: 'i' } }
     ];
   }
 

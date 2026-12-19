@@ -763,7 +763,7 @@ export function ShippingLabelLandscapeModal({
               <div style="display: flex; flex-direction: column; gap: 2.5px;">
                 ${d.products.map((prod, idx) => `
                   <div style="font-weight: 900; font-size: ${adaptive.prodFont}; line-height: ${adaptive.lineHeight}; word-break: break-word; overflow-wrap: break-word; white-space: normal;">
-                    ${d.products.length > 1 ? `${idx + 1}. ` : ''}${prod.name} X${prod.qty}
+                    ${d.products.length > 1 ? `${idx + 1}. ` : ''}${prod.name}${prod.qty > 1 ? ` x${prod.qty}` : ''}
                   </div>
                 `).join('')}
               </div>
@@ -1384,7 +1384,7 @@ export function ShippingLabelLandscapeModal({
                             className="break-words"
                           >
                             {d.products.length > 1 ? `${pIdx + 1}. ` : ''}
-                            {prod.name} X{prod.qty}
+                            {prod.name}{prod.qty > 1 ? ` x${prod.qty}` : ''}
                           </div>
                         ))}
                       </div>

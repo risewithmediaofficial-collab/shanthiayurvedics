@@ -168,21 +168,44 @@ export const getSession = asyncHandler(async (req, res) => {
 export const switchAccount = asyncHandler(async (req, res) => {
   const { role, email } = req.body;
   const currentUserRole = req.user?.role;
-  const isSwitched = Boolean(req.headers['x-switched-from'] || req.cookies?.switchedFromOwner);
+  const signedOwnerId = req.signedCookies?.switchedFromOwner;
 
-  if (currentUserRole !== ROLES.OWNER && !isSwitched) {
-    if (role !== ROLES.OWNER && email !== 'owner@shanthiayurvedas.com') {
+  if (currentUserRole !== ROLES.OWNER) {
+    // Only allow returning to the original Owner account using a server-signed cookie
+    const isReturningToOwner = Boolean(
+      signedOwnerId &&
+      (role === ROLES.OWNER || email?.toLowerCase().trim() === 'owner@shanthiayurvedas.com')
+    );
+    if (!isReturningToOwner) {
       return ApiResponse.error(res, 'Only an Owner can switch accounts', 403);
     }
   }
 
-  const targetUser = await AuthService.ensureQuickAccount({ role, email });
+  let targetUser = null;
+  if (currentUserRole !== ROLES.OWNER && signedOwnerId) {
+    targetUser = await User.findOne({ _id: signedOwnerId, role: ROLES.OWNER, isActive: true })
+      .populate('branchId', 'name code')
+      .populate('branches', 'name code');
+  }
+  if (!targetUser) {
+    targetUser = await AuthService.ensureQuickAccount({ role, email });
+  }
   if (!targetUser) {
     return ApiResponse.error(res, 'Target account not found', 404);
   }
 
   const result = await AuthService.createSessionForUser(targetUser, req, 'AUTH_SWITCH');
   setAuthCookies(res, result);
+
+  if (currentUserRole === ROLES.OWNER && targetUser.role !== ROLES.OWNER) {
+    res.cookie('switchedFromOwner', req.user.id, {
+      ...COOKIE_OPTIONS,
+      signed: true,
+      maxAge: 7 * 24 * 60 * 60 * 1000
+    });
+  } else if (targetUser.role === ROLES.OWNER) {
+    res.clearCookie('switchedFromOwner', { ...COOKIE_OPTIONS, signed: true });
+  }
 
   return ApiResponse.success(
     res,

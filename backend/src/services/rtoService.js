@@ -9,6 +9,7 @@ import { ORDER_STATUS } from '../constants/orderStates.js';
 import { RTO_REASONS, RTO_CONDITION } from '../constants/shippingStates.js';
 import { MOVEMENT_TYPES, MOVEMENT_REASONS } from '../constants/stockStates.js';
 import { NotFoundError, AppError } from '../utils/errors.js';
+import { assertRecordAccess } from '../utils/recordScope.js';
 import { AuditService } from './auditService.js';
 import { emitToBranch } from '../sockets/index.js';
 
@@ -18,7 +19,7 @@ export class RTOService {
    */
   static async initiateRTO({ orderId, reason = RTO_REASONS.CUSTOMER_REFUSED, returnAwbNumber, notes }, user, req) {
     const order = await Order.findById(orderId);
-    if (!order) throw new NotFoundError('Order');
+    assertRecordAccess(order, user, req, null, 'Order');
 
     const shipment = await Shipment.findOne({ orderId: order._id });
 

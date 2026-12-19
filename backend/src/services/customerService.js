@@ -3,6 +3,7 @@ import { Lead } from '../models/Lead.js';
 import { CallHistory } from '../models/CallHistory.js';
 import { FollowUp } from '../models/FollowUp.js';
 import { NotFoundError, ConflictError } from '../utils/errors.js';
+import { assertRecordAccess } from '../utils/recordScope.js';
 import { LEAD_STATUS } from '../constants/leadStates.js';
 import { AuditService } from './auditService.js';
 
@@ -14,9 +15,7 @@ export class CustomerService {
    */
   static async convertLeadToCustomer(leadId, customerData, user, req) {
     const lead = await Lead.findById(leadId);
-    if (!lead) {
-      throw new NotFoundError('Lead');
-    }
+    assertRecordAccess(lead, user, req, 'assignedTo', 'Lead');
 
     if (lead.convertedCustomerId) {
       const existingCustomer = await Customer.findById(lead.convertedCustomerId);
@@ -151,11 +150,12 @@ export class CustomerService {
   /**
    * Look up a customer profile & order history by mobile phone number
    */
-  static async getCustomerByPhone(phone) {
+  static async getCustomerByPhone(phone, scope = {}) {
     if (!phone) return null;
     const cleanPhone = phone.replace(/[^0-9]/g, '').slice(-10);
 
     let customer = await Customer.findOne({
+      ...scope,
       $or: [
         { mobile: cleanPhone },
         { altMobile: cleanPhone },
@@ -164,8 +164,12 @@ export class CustomerService {
     });
 
     if (!customer) {
+      const orderScope = {};
+      if (scope.branchId) orderScope.branchId = scope.branchId;
+      if (scope.assignedTelecallerId) orderScope.telecallerId = scope.assignedTelecallerId;
       // Check if any order exists with this phone number
       const order = await Order.findOne({
+        ...orderScope,
         $or: [
           { 'patientDetails.mobile': cleanPhone },
           { 'deliveryAddress.phone': cleanPhone }

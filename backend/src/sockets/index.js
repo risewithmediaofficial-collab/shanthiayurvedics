@@ -153,11 +153,11 @@ export const initSocketIO = (httpServer) => {
         if (
           allowed.includes(origin) ||
           /^https?:\/\/([a-zA-Z0-9-]+\.)?shanthiayurvedas\.com(:\d+)?$/.test(origin) ||
-          /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+          (env.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
         ) {
           return callback(null, true);
         }
-        return callback(null, true);
+        return callback(null, false);
       },
       credentials: true,
       methods: ['GET', 'POST']

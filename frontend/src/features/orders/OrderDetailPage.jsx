@@ -78,6 +78,7 @@ export function OrderDetailPage() {
 
   // Edit & Delete Modals
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isDeleted, setIsDeleted] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [editFormData, setEditFormData] = useState({
     patientName: '', fatherName: '', mobile: '', alternateMobile: '',
@@ -92,6 +93,7 @@ export function OrderDetailPage() {
       const res = await apiClient.get(`/orders/${id}`);
       return res.data?.data;
     },
+    enabled: Boolean(id) && !isDeleted,
     retry: false
   });
 
@@ -119,10 +121,18 @@ export function OrderDetailPage() {
 
   const deleteMutation = useMutation({
     mutationFn: () => apiClient.delete(`/orders/${id}`),
+    onMutate: async () => {
+      setIsDeleted(true);
+      await queryClient.cancelQueries({ queryKey: ['order', id] });
+    },
     onSuccess: () => {
+      queryClient.removeQueries({ queryKey: ['order', id] });
       queryClient.invalidateQueries({ queryKey: ['orders'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       navigate('/orders');
+    },
+    onError: () => {
+      setIsDeleted(false);
     }
   });
 

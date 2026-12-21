@@ -94,6 +94,24 @@ export function RealtimeSyncProvider({ children }) {
       invalidateBatch(keys);
     };
 
+    const handleOrderDeleted = (data) => {
+      if (data?.eventId && isDuplicateEvent(data.eventId)) return;
+
+      if (data?.orderId) {
+        queryClient.cancelQueries({ queryKey: ['order', data.orderId] });
+        queryClient.removeQueries({ queryKey: ['order', data.orderId] });
+        queryClient.removeQueries({ queryKey: ['order-detail-modal', data.orderId] });
+      }
+      invalidateBatch([
+        ['orders'],
+        ['order-metrics-summary'],
+        ['stuckOrders'],
+        ['dashboard'],
+        ['sidebar-metrics'],
+        ['counterOrders']
+      ]);
+    };
+
     const handleLeadEvent = (data) => {
       if (data?.eventId && isDuplicateEvent(data.eventId)) return;
 
@@ -213,7 +231,7 @@ export function RealtimeSyncProvider({ children }) {
     socket.on('order:created', handleOrderEvent);
     socket.on('order:updated', handleOrderEvent);
     socket.on('order:status_changed', handleOrderEvent);
-    socket.on('order:deleted', handleOrderEvent);
+    socket.on('order:deleted', handleOrderDeleted);
     socket.on('order:bulk_status_changed', handleOrderEvent);
     socket.on('order:bulk_assigned', handleOrderEvent);
     socket.on('order:bulk_verified', handleOrderEvent);
@@ -261,7 +279,7 @@ export function RealtimeSyncProvider({ children }) {
       socket.off('order:created', handleOrderEvent);
       socket.off('order:updated', handleOrderEvent);
       socket.off('order:status_changed', handleOrderEvent);
-      socket.off('order:deleted', handleOrderEvent);
+      socket.off('order:deleted', handleOrderDeleted);
       socket.off('order:bulk_status_changed', handleOrderEvent);
       socket.off('order:bulk_assigned', handleOrderEvent);
       socket.off('order:bulk_verified', handleOrderEvent);

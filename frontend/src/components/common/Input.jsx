@@ -60,8 +60,7 @@ export const Input = forwardRef(function Input(
           type={effectiveType}
           onWheel={(e) => {
             if (effectiveType === 'number') {
-              e.preventDefault();
-              e.target.blur();
+              e.currentTarget.blur();
             }
             if (props.onWheel) {
               props.onWheel(e);

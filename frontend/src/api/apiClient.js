@@ -105,18 +105,19 @@ apiClient.interceptors.response.use(
 
       try {
         const rawRefreshToken = typeof window !== 'undefined' ? localStorage.getItem('auth_refresh_token') : null;
-        if (!rawRefreshToken) {
-          throw new Error('No refresh token available');
-        }
         const res = await axios.post(
           `${baseURL}/auth/refresh`,
-          { refreshToken: rawRefreshToken },
+          rawRefreshToken ? { refreshToken: rawRefreshToken } : {},
           { withCredentials: true, timeout: 15000 }
         );
 
         const newAccessToken = res.data?.data?.accessToken;
         const newRefreshToken = res.data?.data?.refreshToken;
-        if (!newAccessToken) throw new Error('Session refresh returned no access token');
+        if (!newAccessToken) {
+          const authErr = new Error('Session refresh returned no access token');
+          authErr.isAuthFailure = true;
+          throw authErr;
+        }
         apiClient.defaults.headers.common.Authorization = `Bearer ${newAccessToken}`;
 
         if (newAccessToken && typeof window !== 'undefined') {
@@ -135,7 +136,9 @@ apiClient.interceptors.response.use(
       } catch (refreshError) {
         processQueue(refreshError, null);
         // An outage is recoverable; only an explicit authentication rejection ends the session.
-        if (![400, 401, 403].includes(refreshError.response?.status)) return Promise.reject(refreshError);
+        if (!refreshError.isAuthFailure && ![400, 401, 403].includes(refreshError.response?.status)) {
+          return Promise.reject(refreshError);
+        }
         try {
           localStorage.removeItem('auth_access_token');
           localStorage.removeItem('auth_refresh_token');

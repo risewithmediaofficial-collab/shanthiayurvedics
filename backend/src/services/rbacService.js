@@ -3,22 +3,46 @@ import { Permission } from '../models/Permission.js';
 import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS } from '../constants/permissions.js';
 import { ROLES } from '../constants/roles.js';
 
+const ROLE_CACHE_TTL_MS = 60 * 1000;
+const rolePermissionsCache = new Map();
+
 export class RbacService {
   /**
-   * Get all effective permissions for a role
+   * Invalidate cached permissions for a role (or all roles)
+   */
+  static invalidateCache(roleName) {
+    if (roleName) {
+      rolePermissionsCache.delete(roleName.toUpperCase());
+    } else {
+      rolePermissionsCache.clear();
+    }
+  }
+
+  /**
+   * Get all effective permissions for a role (cached with 60s TTL)
    */
   static async getPermissionsForRole(roleName) {
     if (roleName === ROLES.OWNER) {
       return Object.values(PERMISSIONS);
     }
 
-    const role = await Role.findOne({ name: roleName.toUpperCase() }).lean();
-    if (role && Array.isArray(role.permissions)) {
-      return role.permissions;
+    const key = (roleName || '').toUpperCase();
+    const cached = rolePermissionsCache.get(key);
+    if (cached && Date.now() < cached.expiresAt) {
+      return cached.permissions;
     }
 
-    // Fallback to default role permissions
-    return DEFAULT_ROLE_PERMISSIONS[roleName] || [];
+    const role = await Role.findOne({ name: key }).lean();
+    const permissions = (role && Array.isArray(role.permissions))
+      ? role.permissions
+      : (DEFAULT_ROLE_PERMISSIONS[roleName] || []);
+
+    rolePermissionsCache.set(key, {
+      permissions,
+      expiresAt: Date.now() + ROLE_CACHE_TTL_MS
+    });
+
+    return permissions;
   }
 
   /**

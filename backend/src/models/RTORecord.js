@@ -75,5 +75,7 @@ const rtoRecordSchema = new mongoose.Schema(
   }
 );
 
+rtoRecordSchema.index({ branchId: 1, status: 1, createdAt: -1 });
+
 export const RTORecord = mongoose.model('RTORecord', rtoRecordSchema);
 export default RTORecord;

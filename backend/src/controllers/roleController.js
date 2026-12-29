@@ -4,6 +4,7 @@ import { ApiResponse } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { NotFoundError } from '../utils/errors.js';
 import { AuditService } from '../services/auditService.js';
+import { RbacService } from '../services/rbacService.js';
 
 export const getRoles = asyncHandler(async (req, res) => {
   const roles = await Role.find().sort({ name: 1 }).lean();
@@ -33,6 +34,7 @@ export const updateRolePermissions = asyncHandler(async (req, res) => {
   }
 
   await role.save();
+  RbacService.invalidateCache(role.name);
 
   await AuditService.log({
     userId: req.user.id,

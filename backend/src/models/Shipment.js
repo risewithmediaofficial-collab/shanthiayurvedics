@@ -95,5 +95,7 @@ const shipmentSchema = new mongoose.Schema(
   }
 );
 
+shipmentSchema.index({ branchId: 1, trackingStatus: 1, createdAt: -1 });
+
 export const Shipment = mongoose.model('Shipment', shipmentSchema);
 export default Shipment;

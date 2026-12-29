@@ -52,9 +52,13 @@ export class CourierTrackingSyncService {
         courierName: { $regex: /professional|tpc/i }
       }).lean();
 
+      const existingShipments = activeTpcOrders.length > 0
+        ? await Shipment.find({ orderId: { $in: activeTpcOrders.map((o) => o._id) } }).select('orderId').lean()
+        : [];
+      const existingOrderIdSet = new Set(existingShipments.map((s) => s.orderId.toString()));
+
       for (const ord of activeTpcOrders) {
-        const existing = await Shipment.findOne({ orderId: ord._id });
-        if (!existing && ord.trackingNumber) {
+        if (!existingOrderIdSet.has(ord._id.toString()) && ord.trackingNumber) {
           try {
             await Shipment.create({
               orderId: ord._id,
@@ -108,23 +112,22 @@ export class CourierTrackingSyncService {
           const trackingResult = await provider.getTracking({ awbNumber: shipment.awbNumber });
           if (!trackingResult) continue;
 
-          // Record new tracking events
-          if (Array.isArray(trackingResult.events)) {
-            for (const ev of trackingResult.events) {
-              const exists = await TrackingEvent.findOne({
+          // Record new tracking events (batched)
+          if (Array.isArray(trackingResult.events) && trackingResult.events.length > 0) {
+            const existingEvents = await TrackingEvent.find({ shipmentId: shipment._id }).select('activity').lean();
+            const existingActivities = new Set(existingEvents.map((e) => e.activity));
+            const newEvents = trackingResult.events
+              .filter((ev) => !existingActivities.has(ev.activity))
+              .map((ev) => ({
                 shipmentId: shipment._id,
-                activity: ev.activity
-              });
-              if (!exists) {
-                await TrackingEvent.create({
-                  shipmentId: shipment._id,
-                  awbNumber: shipment.awbNumber,
-                  status: ev.status,
-                  location: ev.location,
-                  activity: ev.activity,
-                  timestamp: ev.timestamp || new Date()
-                });
-              }
+                awbNumber: shipment.awbNumber,
+                status: ev.status,
+                location: ev.location,
+                activity: ev.activity,
+                timestamp: ev.timestamp || new Date()
+              }));
+            if (newEvents.length > 0) {
+              await TrackingEvent.insertMany(newEvents, { ordered: false });
             }
           }
 

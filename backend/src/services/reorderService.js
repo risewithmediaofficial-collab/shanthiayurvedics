@@ -139,16 +139,59 @@ export class ReorderService {
         .select('_id orderNumber customerId branchId telecallerId telecallerName telecallerPhone patientDetails createdAt items grandTotal statusHistory')
         .lean();
 
+      const candidateIds = candidateOrders.map((o) => o._id);
+      const missingTcCustomerIds = [
+        ...new Set(
+          candidateOrders
+            .filter((o) => !o.telecallerId && o.customerId)
+            .map((o) => o.customerId.toString())
+        )
+      ];
+      const candidateCustomerIds = [
+        ...new Set(candidateOrders.map((o) => o.customerId?.toString()).filter(Boolean))
+      ];
+      const candidateMobiles = [
+        ...new Set(candidateOrders.map((o) => o.patientDetails?.mobile).filter(Boolean))
+      ];
+
+      const [customersForTc, recentReorders, existingNotifs] = await Promise.all([
+        missingTcCustomerIds.length > 0
+          ? Customer.find({ _id: { $in: missingTcCustomerIds } }).select('_id assignedTelecallerId').lean()
+          : [],
+        candidateOrders.length > 0
+          ? Order.find({
+              createdAt: { $gt: fifteenDaysAgo },
+              status: { $nin: ['CANCELLED', 'RTO'] },
+              $or: [
+                ...(candidateCustomerIds.length > 0 ? [{ customerId: { $in: candidateCustomerIds } }] : []),
+                ...(candidateMobiles.length > 0 ? [{ 'patientDetails.mobile': { $in: candidateMobiles } }] : [])
+              ]
+            }).select('customerId patientDetails.mobile').lean()
+          : [],
+        candidateIds.length > 0
+          ? Notification.find({
+              type: 'REORDER_DUE',
+              'data.orderId': { $in: candidateIds }
+            }).select('userId data.orderId').lean()
+          : []
+      ]);
+
+      const customerTcMap = new Map(
+        customersForTc.map((c) => [c._id.toString(), c.assignedTelecallerId?.toString() || null])
+      );
+      const reorderedCustomerSet = new Set(recentReorders.map((r) => r.customerId?.toString()).filter(Boolean));
+      const reorderedMobileSet = new Set(recentReorders.map((r) => r.patientDetails?.mobile).filter(Boolean));
+      const notifiedSet = new Set(
+        existingNotifs.map((n) => `${n.userId?.toString()}:${n.data?.orderId?.toString()}`)
+      );
+
       let createdCount = 0;
 
       for (const ord of candidateOrders) {
         // Resolve target recipient: strictly the assigned telecaller for this order
         let targetRecipientId = ord.telecallerId?.toString();
         if (!targetRecipientId && ord.customerId) {
-          const customer = await Customer.findById(ord.customerId).select('assignedTelecallerId').lean();
-          if (customer?.assignedTelecallerId) {
-            targetRecipientId = customer.assignedTelecallerId.toString();
-          }
+          targetRecipientId = customerTcMap.get(ord.customerId.toString()) || null;
         }
         if (!targetRecipientId && ord.statusHistory?.[0]?.changedBy) {
           targetRecipientId = ord.statusHistory[0].changedBy.toString();
@@ -157,14 +200,9 @@ export class ReorderService {
         if (!targetRecipientId) continue;
 
         // Verify patient hasn't placed a new order in the last 14 days
-        const hasReordered = await Order.exists({
-          $or: [
-            ord.customerId ? { customerId: ord.customerId } : null,
-            ord.patientDetails?.mobile ? { 'patientDetails.mobile': ord.patientDetails.mobile } : null
-          ].filter(Boolean),
-          createdAt: { $gt: fifteenDaysAgo },
-          status: { $nin: ['CANCELLED', 'RTO'] }
-        });
+        const hasReordered =
+          (ord.customerId && reorderedCustomerSet.has(ord.customerId.toString())) ||
+          (ord.patientDetails?.mobile && reorderedMobileSet.has(ord.patientDetails.mobile));
 
         if (hasReordered) continue;
 
@@ -174,13 +212,7 @@ export class ReorderService {
         const mobile = ord.patientDetails?.mobile || '';
 
         // Check if a REORDER_DUE notification already exists for this order & user
-        const alreadyNotified = await Notification.exists({
-          userId: targetRecipientId,
-          type: 'REORDER_DUE',
-          'data.orderId': ord._id
-        });
-
-        if (alreadyNotified) continue;
+        if (notifiedSet.has(`${targetRecipientId}:${ord._id.toString()}`)) continue;
 
         const notificationPayload = {
           userId: targetRecipientId,

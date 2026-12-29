@@ -126,14 +126,14 @@ export function ScanTrackerPage() {
   // 1. DATA: Fetch Orders Scoped to Current Branch, Employee & Date
   // ─────────────────────────────────────────────────────────────
   const { data: ordersResponse, isLoading: isOrdersLoading, refetch: refetchOrders } = useQuery({
-    queryKey: ['orders', 'scan-tracker', selectedBranchId, selectedTelecallerId, startDate, endDate],
+    queryKey: ['orders', 'scan-tracker', selectedBranchId, isTelecallerOnly ? selectedTelecallerId : '', startDate, endDate],
     queryFn: async () => {
       try {
-        const params = { limit: 200 };
+        const params = { limit: 500 };
         if (selectedBranchId && selectedBranchId !== 'ALL') {
           params.branchId = selectedBranchId;
         }
-        if (selectedTelecallerId) {
+        if (isTelecallerOnly && selectedTelecallerId) {
           params.telecallerId = selectedTelecallerId;
         }
         if (startDate) {
@@ -154,7 +154,54 @@ export function ScanTrackerPage() {
     refetchOnWindowFocus: true
   });
 
-  const allOrders = ordersResponse || [];
+  const getOrderPlacerName = (order) => (
+    order?.telecallerName ||
+    order?.telecallerId?.name ||
+    order?.bookedBy?.name ||
+    order?.bookedByName ||
+    order?.assignedTo?.name ||
+    order?.createdByName ||
+    order?.createdBy?.name ||
+    ''
+  ).trim();
+
+  const rawOrders = ordersResponse || [];
+
+  const staffNameSet = new Set([
+    ...(user?.name ? [user.name.trim().toLowerCase()] : []),
+    ...staffList.map((s) => (s.name || '').trim().toLowerCase()).filter(Boolean)
+  ]);
+
+  const extraOrderStaffNames = Array.from(
+    new Set(
+      rawOrders
+        .map((o) => getOrderPlacerName(o))
+        .filter((name) => name && !staffNameSet.has(name.toLowerCase()))
+    )
+  ).sort((a, b) => a.localeCompare(b));
+
+  const allOrders = !selectedTelecallerId
+    ? rawOrders
+    : rawOrders.filter((order) => {
+        if (selectedTelecallerId.startsWith('name:')) {
+          const targetName = selectedTelecallerId.slice(5).trim().toLowerCase();
+          return getOrderPlacerName(order).toLowerCase() === targetName;
+        }
+        const selectedStaff =
+          String(selectedTelecallerId) === String(currentUserId)
+            ? user
+            : staffList.find((s) => String(s._id || s.id) === String(selectedTelecallerId));
+        const selectedStaffName = (selectedStaff?.name || '').trim().toLowerCase();
+        const explicitName = (order?.telecallerName || '').trim().toLowerCase();
+        if (explicitName && selectedStaffName) {
+          return explicitName === selectedStaffName;
+        }
+        const orderTcId = String(order?.telecallerId?._id || order?.telecallerId || '');
+        if (orderTcId === String(selectedTelecallerId)) {
+          return true;
+        }
+        return Boolean(selectedStaffName && getOrderPlacerName(order).toLowerCase() === selectedStaffName);
+      });
 
   // Scannable Queue (Orders pending dispatch or ready for barcode assignment)
   const scannableOrders = allOrders.filter(
@@ -382,15 +429,6 @@ export function ScanTrackerPage() {
   const [exportToDate, setExportToDate] = useState('');
   const [editBarcodeModal, setEditBarcodeModal] = useState(null);
   const [newBarcodeVal, setNewBarcodeVal] = useState('');
-
-  const getOrderPlacerName = (order) =>
-    order?.telecallerId?.name ||
-    order?.telecallerName ||
-    order?.bookedBy?.name ||
-    order?.bookedByName ||
-    order?.createdByName ||
-    order?.createdBy?.name ||
-    '';
 
   // Helper: Extract local YYYY-MM-DD of scan / entry date for date-range filtering
   const getScannedDateYMD = (order) => {
@@ -1146,6 +1184,11 @@ export function ScanTrackerPage() {
                       {s.name} ({s.role})
                     </option>
                   ))}
+                {extraOrderStaffNames.map((tcName) => (
+                  <option key={`name:${tcName}`} value={`name:${tcName}`}>
+                    {tcName} (Order TC)
+                  </option>
+                ))}
               </select>
             </div>
 

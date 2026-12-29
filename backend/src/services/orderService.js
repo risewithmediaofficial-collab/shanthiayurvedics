@@ -845,7 +845,14 @@ export class OrderService {
     for (const order of orders) assertTelecallerBranch(telecaller, order.branchId);
     const result = await Order.updateMany(
       { _id: { $in: orders.map((order) => order._id) } },
-      { $set: { assignedVerifierId: telecallerId, telecallerId } }
+      {
+        $set: {
+          assignedVerifierId: telecallerId,
+          telecallerId,
+          telecallerName: telecaller.name,
+          telecallerPhone: telecaller.phone || ''
+        }
+      }
     );
 
     await AuditService.log({
@@ -1029,6 +1036,18 @@ export class OrderService {
           paymentMethod = 'ONLINE';
         }
 
+        const rawTcName = (row.telecallerName || row.tcName || row.telecaller || row['Telecaller'] || '').toString().trim();
+        let matchedTcId = null;
+        if (rawTcName) {
+          const escapedTc = rawTcName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const tcUser = await User.findOne({
+            branchId: branchId || user.branchId,
+            name: { $regex: new RegExp(`^${escapedTc}$`, 'i') },
+            isActive: true
+          }).select('_id').lean();
+          if (tcUser) matchedTcId = tcUser._id;
+        }
+
         const orderData = {
           patientName,
           fatherName: (row.fatherName || '').trim(),
@@ -1036,6 +1055,8 @@ export class OrderService {
           altMobile: (row.altMobile || row.alternateMobile || '').toString().trim(),
           patientAppRegistered: Boolean(row.patientAppRegistered),
           branchId: branchId || user.branchId,
+          ...(matchedTcId ? { telecallerId: matchedTcId } : {}),
+          ...(rawTcName ? { telecallerName: rawTcName } : {}),
           courierName: isProfessional ? 'The Professional Courier' : courierName,
           paymentMethod,
           offerPrice,

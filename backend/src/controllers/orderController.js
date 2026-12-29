@@ -60,6 +60,20 @@ export const getOrders = asyncHandler(async (req, res) => {
     if (uId && uId !== 'undefined' && uId !== 'null') {
       query.telecallerId = uId;
     }
+    if (req.user.name && req.user.name.trim()) {
+      const tcNameRegex = new RegExp(`^${escapeSearch(req.user.name.trim())}$`, 'i');
+      query.$and = [
+        ...(query.$and || []),
+        {
+          $or: [
+            { telecallerName: { $exists: false } },
+            { telecallerName: null },
+            { telecallerName: '' },
+            { telecallerName: tcNameRegex }
+          ]
+        }
+      ];
+    }
   } else if (telecallerId && telecallerId !== 'ALL' && telecallerId !== 'undefined' && telecallerId !== 'null') {
     if (mongoose.Types.ObjectId.isValid(telecallerId)) {
       query.telecallerId = telecallerId;
@@ -128,7 +142,7 @@ export const getOrders = asyncHandler(async (req, res) => {
       searchConditions.push({ status: 'DELIVERED' });
     }
     if (query.$or) {
-      query.$and = [{ $or: query.$or }, { $or: searchConditions }];
+      query.$and = [...(query.$and || []), { $or: query.$or }, { $or: searchConditions }];
       delete query.$or;
     } else {
       query.$or = searchConditions;
@@ -170,7 +184,7 @@ export const getOrders = asyncHandler(async (req, res) => {
           ...(query.telecallerId && mongoose.Types.ObjectId.isValid(query.telecallerId)
             ? { telecallerId: new mongoose.Types.ObjectId(query.telecallerId) }
             : {}),
-          $and: [{ status: { $ne: 'CANCELLED' } }]
+          $and: [...(query.$and || []), { status: { $ne: 'CANCELLED' } }]
         }
       },
       { $group: { _id: null, total: { $sum: '$grandTotal' } } }
@@ -297,6 +311,20 @@ export const exportOrders = asyncHandler(async (req, res) => {
   const query = recordScope(req.user, req, 'telecallerId');
   if (!req.branchScope.isGlobal && req.branchScope.branchId) {
     query.branchId = req.branchScope.branchId;
+  }
+  if (req.user.role === ROLES.TELECALLER && req.user.name && req.user.name.trim()) {
+    const tcNameRegex = new RegExp(`^${escapeSearch(req.user.name.trim())}$`, 'i');
+    query.$and = [
+      ...(query.$and || []),
+      {
+        $or: [
+          { telecallerName: { $exists: false } },
+          { telecallerName: null },
+          { telecallerName: '' },
+          { telecallerName: tcNameRegex }
+        ]
+      }
+    ];
   }
   if (req.user.role !== ROLES.TELECALLER && req.query.telecallerId && req.query.telecallerId !== 'ALL' && req.query.telecallerId !== 'undefined' && req.query.telecallerId !== 'null') {
     if (mongoose.Types.ObjectId.isValid(req.query.telecallerId)) {

@@ -129,7 +129,7 @@ export function ScanTrackerPage() {
     queryKey: ['orders', 'scan-tracker', selectedBranchId, isTelecallerOnly ? selectedTelecallerId : '', startDate, endDate],
     queryFn: async () => {
       try {
-        const params = { limit: 500 };
+        const params = { export: 'true', limit: 5000 };
         if (selectedBranchId && selectedBranchId !== 'ALL') {
           params.branchId = selectedBranchId;
         }
@@ -150,7 +150,7 @@ export function ScanTrackerPage() {
       }
     },
     enabled: Boolean(user),
-    refetchInterval: 4000,
+    refetchInterval: 10000,
     refetchOnWindowFocus: true
   });
 
@@ -193,12 +193,12 @@ export function ScanTrackerPage() {
             : staffList.find((s) => String(s._id || s.id) === String(selectedTelecallerId));
         const selectedStaffName = (selectedStaff?.name || '').trim().toLowerCase();
         const explicitName = (order?.telecallerName || '').trim().toLowerCase();
-        if (explicitName && selectedStaffName) {
-          return explicitName === selectedStaffName;
+        if (explicitName && selectedStaffName && explicitName === selectedStaffName) {
+          return true;
         }
         const orderTcId = String(order?.telecallerId?._id || order?.telecallerId || '');
         if (orderTcId === String(selectedTelecallerId)) {
-          return true;
+          return !explicitName || !staffNameSet.has(explicitName);
         }
         return Boolean(selectedStaffName && getOrderPlacerName(order).toLowerCase() === selectedStaffName);
       });
